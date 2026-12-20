@@ -1,0 +1,10 @@
+* text=auto eol=lf
+# Preserve the exact installed bytes, including upstream files with mixed EOLs.
+mods/** -text whitespace=cr-at-eol
+third_party/** -text whitespace=cr-at-eol
+panel/LICENSE* -text whitespace=cr-at-eol
+*.png binary
+*.ico binary
+*.zip binary
+*.exe binary
+*.dll binary

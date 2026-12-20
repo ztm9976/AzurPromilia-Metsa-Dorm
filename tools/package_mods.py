@@ -1,0 +1,59 @@
+"""Pack the standalone Lua module. Never read an installed client."""
+import configparser
+import hashlib
+from pathlib import Path
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "build/mods"
+FILES = {
+    "atelier.metsa.retarget": ("0.1.0", "look.lua main.lua mapping.lua mod.ini offset.lua"),
+}
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def write_zip(path, entries):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(path, "w") as archive:
+        for name, data in entries.items():
+            entry = ZipInfo(name, (2026, 12, 20, 0, 0, 0))
+            entry.create_system = 0
+            archive.writestr(entry, data, compress_type=ZIP_DEFLATED)
+    with ZipFile(path) as archive:
+        if archive.testzip() or archive.namelist() != list(entries):
+            raise ValueError(f"Corrupted archive: {path.name}")
+        for key, data in entries.items():
+            if archive.read(key) != data:
+                raise ValueError(f"Checksum mismatch: {key}")
+    return path
+
+
+def build_modules():
+    archives = []
+    for mod, (version, names) in FILES.items():
+        src = ROOT / "mods" / mod
+        if sorted(p.name for p in src.iterdir()) != sorted(names.split()):
+            raise ValueError(f"Unexpected or missing files in {mod}")
+        cfg = configparser.ConfigParser(interpolation=None)
+        cfg.read_string((src / "mod.ini").read_text("utf-8-sig"))
+        opts = cfg["mod"]
+        if (opts["id"], opts["version"], opts["entry"], opts.getboolean("enabled")) != (
+                mod, version, "main.lua", False):
+            raise ValueError(f"Unexpected metadata for {mod}")
+        files = {}
+        for name in names.split():
+            path = src / name
+            if path.is_symlink() or not path.is_file() or path.resolve().parent != src.resolve():
+                raise ValueError(f"Unexpected source: {name}")
+            files[f"{mod}/{name}"] = path.read_bytes()
+        out = write_zip(OUT / f"{mod}-{version}.zip", files)
+        archives.append(out)
+        print(digest(out.read_bytes()), out.name)
+    return archives
+
+
+if __name__ == "__main__":
+    build_modules()
