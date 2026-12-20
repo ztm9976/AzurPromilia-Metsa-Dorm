@@ -4,7 +4,7 @@
 
 [Windows 完整包](https://github.com/ztm9976/AzurPromilia-Metsa-Dorm/releases/download/v12.1.0/AzurPromilia-Metsa-Dorm-v12.1.0-windows-x64.zip) · [单独下载模组](https://github.com/ztm9976/AzurPromilia-Metsa-Dorm/releases/download/v12.1.0/atelier.metsa.retarget-0.1.0.zip) · [安装与还原](docs/使用指南.md) · [验证记录](docs/实机验证.md) · [版本记录](CHANGELOG.md)
 
-## 只装一个模组就能用
+## 基于AzurLua
 
 1. 在 AzurLua 管理器里导入 **atelier.metsa.retarget-0.1.0.zip**，勾选「米砂 · 胧夜弥纱」。
 2. 进入宿舍，让已穿这套睡衣的米砂完整出现在画面中。游戏窗口在前台时按 **F7**。
