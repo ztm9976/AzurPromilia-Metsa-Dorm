@@ -24,7 +24,8 @@ namespace Atelier {
   }
   static MetsaSession Fixture(){return new MetsaSession(sandbox){Simulate=delegate{return data;}};}
   static void Mode(bool auto){
-   File.WriteAllText(config,"[options]\r\nreserved=保留\r\n"+(auto?"auto_outfit=metsa_107004_11a\r\n":""),Encoding.Unicode);
+   File.WriteAllText(config,"[options]\r\nreserved=保留\r\ncollision=0\r\npatch=1\r\ninertia=0\r\nswitch_id=keep\r\n"+
+      (auto?"auto_outfit=metsa_107004_11a\r\n":""),Encoding.Unicode);
   }
   static void Reject(MetsaSession s,string action,string name){
    string before=File.ReadAllText(config);
@@ -38,6 +39,7 @@ namespace Atelier {
    Assert(values["action"]==action&&values["session"]==data.pid.ToString()&&values["nonce"]==state.message.Substring(1,8),"fresh "+action);
    Assert(Regex.IsMatch(values["revision"],"^[a-f0-9]{32}$")&&values["reserved"]=="保留","request format");
    Assert(values.ContainsKey("auto_outfit")==auto&&(!auto||values["auto_outfit"]=="metsa_107004_11a"),"preference retained");
+   Assert(values["collision"]=="0"&&values["patch"]=="1"&&values["inertia"]=="0"&&values["switch_id"]=="keep","cloth preset retained");
   }
   static byte[] Png(FrameworkElement element,int scale){
    var bitmap=new RenderTargetBitmap((int)element.ActualWidth*scale,(int)element.ActualHeight*scale,96*scale,96*scale,PixelFormats.Pbgra32);
@@ -58,12 +60,13 @@ namespace Atelier {
    }
   }
   static void Verify(string output){
-   Assert(ResolveRoot(new string[0],null)==DefaultRoot,"default");
-   Assert(ResolveRoot(new string[0],@"D:\Sample Folder")==@"D:\Sample Folder","environment");
-   Assert(ResolveRoot(new[]{"--root",@"D:\示例目录"},@"D:\Other")==@"D:\示例目录","argument");
-   foreach(string invalid in new[]{"","relative",@"\\server\share","D:relative"}){
+   string drive=Path.GetPathRoot(output);
+   Assert(Release.ResolveRoot(new string[0],null)==drive+"AzurLuaModLoader","same drive default");
+   Assert(Release.ResolveRoot(new string[0],drive+"Sample Folder")==drive+"Sample Folder","environment");
+   Assert(Release.ResolveRoot(new[]{"--root",drive+"示例目录"},drive+"Other")==drive+"示例目录","argument");
+   foreach(string invalid in new[]{"","relative",@"\\server\share","D:relative",drive+"invalid:ads"}){
     bool denied=false;
-    try{ResolveRoot(new[]{"--root",invalid},null);}catch(ArgumentException){denied=true;}
+    try{Release.ResolveRoot(new[]{"--root",invalid},null);}catch(ArgumentException){denied=true;}
     Assert(denied,"reject invalid path");
    }
    sandbox=Path.Combine(output,"fixture-"+Guid.NewGuid().ToString("N"));
@@ -73,9 +76,9 @@ namespace Atelier {
    Directory.CreateDirectory(Path.Combine(sandbox,"config"));
    config=Path.Combine(sandbox,"config",MetsaSession.Id+".ini");
    string ini=Path.Combine(dir,"mod.ini"),enabled=Path.Combine(sandbox,"enabled.ini");
-   string manifest="[mod]\napi=azlua1\nid="+MetsaSession.Id+"\nversion=0.1.0\nname=Fixture\nentry=main.lua\nenabled=false\n";
+   string manifest="[mod]\napi=azlua1\nid="+MetsaSession.Id+"\nversion="+MetsaSession.Version+"\nname=Fixture\nentry=main.lua\nenabled=false\n";
    File.WriteAllText(Path.Combine(dir,"main.lua"),"-- inert fixture");
-   File.WriteAllText(ini,manifest.Replace("0.1.0","9.9.9"));
+   File.WriteAllText(ini,manifest.Replace(MetsaSession.Version,"9.9.9"));
    Assert(Fixture().Read().Phase=="incompatible","incompatible");
    File.WriteAllText(ini,manifest);
    File.WriteAllText(Path.Combine(sandbox,"settings.json"),"{\"Enabled\":{\""+MetsaSession.Id+"\":true}}");
@@ -121,6 +124,8 @@ namespace Atelier {
    s.Read();data.pid++;Reject(s,"resume_auto","stale PID");
    s.Read();state.message="[abcd1234] 合成状态";Reject(s,"resume_auto","stale nonce");
    s.Read();state.state="blocked";Reject(s,"resume_auto","stale phase");
+   s.Read();File.WriteAllText(config,File.ReadAllText(config).Replace("switch_id=keep","switch_id=changed"),Encoding.Unicode);
+   Reject(s,"resume_auto","stale cloth preset");
    s.Read();Mode(false);Reject(s,"resume_auto","stale preference");
    s.Read();Mode(true);Reject(s,"record","manual request after mode change");
    s.Read();s.Send("resume_auto");Reject(s,"resume_auto","spent ticket");

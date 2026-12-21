@@ -12,7 +12,7 @@ $flags=@('/nologo','/utf8output','/platform:x64','/optimize+','/codepage:65001',
          '/r:System.Xaml.dll','/r:System.Web.Extensions.dll',"/r:$wpf\WindowsBase.dll",
          "/r:$wpf\PresentationCore.dll","/r:$wpf\PresentationFramework.dll",
          '/resource:Panel.xaml,Panel.xaml','/main:Atelier.MetsaPanel')
-$sources=@('Panel.cs','MetsaSession.cs','Core.cs')
+$sources=@('Panel.cs','MetsaSession.cs','Core.cs','Release.cs')
 $oldTemp=$env:TEMP
 $oldTmp=$env:TMP
 Push-Location -LiteralPath $PSScriptRoot

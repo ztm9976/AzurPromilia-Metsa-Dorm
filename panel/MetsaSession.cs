@@ -24,7 +24,7 @@ namespace Atelier {
   }
  }
  internal sealed class MetsaSession {
-  internal const string Id="atelier.metsa.retarget",Version="0.1.0";
+  internal const string Id=Release.Id,Version=Release.Version;
   const string AutoKey="auto_outfit",AutoValue="metsa_107004_11a";
   static readonly Regex Prefix=new Regex(@"\A\[([0-9a-f]{8})\] (?=\S)",RegexOptions.CultureInvariant);
   const string DisabledHint="请在管理器中勾选「米砂 · 胧夜弥纱」，然后刷新。";
@@ -34,10 +34,6 @@ namespace Atelier {
   DateTime unlocked=DateTime.MinValue;
 #if METSA_FIXTURE
   internal Func<RuntimeStatus> Simulate;
-  static readonly string SendMutex=@"Local\AP_MetsaFixture_"+Guid.NewGuid().ToString("N");
-#else
-  // Coordinate writes with any panel using the same single request slot.
-  const string SendMutex=@"Local\AP_WardrobePanel_MetsaRetarget_Send01";
 #endif
   internal MetsaSession(string directory){
    if(String.IsNullOrWhiteSpace(directory)||!Path.IsPathRooted(directory)) throw new ArgumentException("请使用本地管理器目录。");
@@ -96,9 +92,9 @@ namespace Atelier {
     return new MetsaView("missing","请在管理器中导入「米砂 · 胧夜弥纱」，然后勾选启用。");
    mod=Store.ReadMod(dir);
    if(mod.Id!=Id || mod.Version!=Version)
-    return new MetsaView("incompatible","当前页面仅支持 atelier.metsa.retarget 0.1.0。未发送操作。");
+    return new MetsaView("incompatible","此面板适用于「米砂 · 胧夜弥纱」"+Version+"。请安装配套模组。");
    Local("settings.json",1048576);
-   string config=Local(@"config\atelier.metsa.retarget.ini",262144);
+   string config=Local(@"config\"+Id+".ini",262144);
    string enabled=Local("enabled.ini",262144);
    string status=Local("status.json",1048576);
    store=new Store(root);
@@ -144,7 +140,7 @@ namespace Atelier {
   }
   public bool Waiting{get{return DateTime.UtcNow<unlocked;}}
   public void Send(string action){
-   using(var guard=new System.Threading.Mutex(false,SendMutex)){
+   using(var guard=new System.Threading.Mutex(false,Release.SendMutex)){
     bool owned=false;
     try{
      try{owned=guard.WaitOne(0);}catch(System.Threading.AbandonedMutexException){owned=true;}
@@ -162,7 +158,7 @@ namespace Atelier {
      var view=Inspect(out store,out mod,out now);
      if(now!=prev || !view.Allowed(action))throw new InvalidOperationException("当前状态或配置已变化，请刷新后重试。");
      var options=store.ReadOptions(mod);
-     if(Stamp(view,options)!=prev||AutoMode(Local(@"config\atelier.metsa.retarget.ini",262144),options)!=view.Auto)
+     if(Stamp(view,options)!=prev||AutoMode(Local(@"config\"+Id+".ini",262144),options)!=view.Auto)
       throw new InvalidOperationException("管理器刚更新了配置，请刷新后重试。");
      options["action"]=action;
      options["revision"]=Guid.NewGuid().ToString("N");

@@ -1,4 +1,5 @@
--- atelier.metsa.retarget 0.1.0
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- 2026-12-21. Metsa contact lab. Separate ID, staged fitting and safe restore.
 local L=require('look')
 local mod={manages_status=true}
 local S, phase, nonce, revision, retained, risk, held
@@ -242,7 +243,7 @@ local function step(ctx,dt)
    local staged=S.views and #S.views==10 and S.handle
    local probing=resume and mode=='resume' and S.step=='验证跟随' and staged
    local awaiting=resume and phase=='waiting_world' and light
-   local slowRig=S.step=='核对独立骨架' and staged
+   local slowRig=(S.step=='核对独立骨架' or S.step=='衣料测试') and staged
    local source=resume and mode=='resume' and S.step=='读取动作源' and S.handle
    if probing and L.pauseProbe and not L.pauseProbe(ctx,S) then
     return fail(ctx,'未能暂挂独立显示，已中止续穿。')
@@ -350,7 +351,7 @@ local function step(ctx,dt)
    if S.cover then return queueResume(ctx) end
    stable,candidate=0,nil;return
   end
-  local match,identity,reduced,visible=L.canResume(ctx,resume)
+  local match,identity,reduced,visible=L.canResume(ctx,resume,S.cover)
   if match=='different' then
    if automatic and activeSession(ctx)==automatic then
     -- Drop the previous world's objects before accepting a new world.
@@ -449,7 +450,7 @@ local function step(ctx,dt)
    if age==0 or resume.recovery then
     -- Revalidate before the coroutine starts. During delayed assembly
     -- keep checking identity. The final handoff can itself hide the base.
-    local match,identity,reduced,visible=L.canResume(ctx,resume)
+    local match,identity,reduced,visible=L.canResume(ctx,resume,S.cover)
     if match=='different' or (resume.recovery and match~=true) then return restore(ctx) end
     if resume.recovery and (identity~=S.identity or reduced~=false or (age==0 and visible~=true)) then
      return fail(ctx,'原皮再次变化，已停止本次后台续穿。')
@@ -513,6 +514,10 @@ local function step(ctx,dt)
 end
 
 function mod.on_start(ctx)
+ if ctx.id=='atelier.metsa.retarget' then
+  ctx.log('米砂 · 胧夜弥纱 12.2.0 · 碰撞仅影响裙摆 · AzurLua / horizon8964 · Cabbird 1.6.1 / Lazarites · AGPL-3.0-only。请勿同时启用其他米砂外穿版本。')
+ end
+ if L.initCompare then L.initCompare(ctx) end
  runs,steady=0,0
  poll,activeNote,expired=0,nil,false
  resume,ticket,stable,candidate=nil,nil,0,nil
@@ -524,8 +529,11 @@ function mod.on_start(ctx)
  if not arm(ctx) then report(ctx,'ready','在宿舍让穿着「胧夜弥纱」的米砂出镜，按 F7 或点击确认睡衣。') end
 end
 function mod.on_tick(ctx,dt)
+ if L.tickWorld then L.tickWorld(dt) end
+ if L.pollCompare then L.pollCompare(ctx,dt) end
  local ok,err=pcall(step,ctx,dt)
  if not ok then fail(ctx,err) end
+ if L.publishCompare then L.publishCompare(ctx,phase) end
 end
 function mod.on_stop(ctx)
  disarm()

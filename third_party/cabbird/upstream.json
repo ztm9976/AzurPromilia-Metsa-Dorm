@@ -1,0 +1,12 @@
+{
+  "tag": "v1.6.1",
+  "commit": "3ec8d6183a151bec275d3daf6bace87d703713b1",
+  "files": {
+    "LICENSE": "0ad25db4bd1d86c452db3f9602ccdbe172438f52",
+    "plugins/SpecialDormOutfit/NOTICE": "0e97abbbb95bb9118ae24f8a1ccbe445edbf7b8e",
+    "plugins/SpecialDormOutfit/assets/misha-garment-motion.cbor": "c6dfa79d7f6115981941fdbf8e5d97e976188d1f",
+    "plugins/SpecialDormOutfit/assets/misha-mesh-partitions.cbor": "adf3b87b448637524b8bfed37ddfd4f8931ad25e",
+    "plugins/SpecialDormOutfit/assets/misha-skin-tone.cbor": "badade0409b892a0c5643ea452aa72e58f89bc4b",
+    "third_party/licenses/nlohmann-json-LICENSE.txt": "70c6af651e12d5f24046827ac4145a6a0f058619"
+  }
+}

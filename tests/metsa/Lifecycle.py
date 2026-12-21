@@ -1112,7 +1112,7 @@ for case in cases:
         print('FAILED',case)
         raise
     print('PASS',case)
-report={'id':'atelier.metsa.retarget','version':'0.1.0','scope':'Offline AzurLua 0.2.14 bootstrap + main.lua with simulated look module. No game or host files accessed.',
+report={'id':'atelier.metsa.retarget','version':'12.2.0','scope':'Offline AzurLua 0.2.14 bootstrap + main.lua with simulated look module. No game or host files accessed.',
         'sha256_main':hashlib.sha256(main).hexdigest(),'passed':len(results),'results':results}
 report_path('Lifecycle.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,sort_keys=True)+'\n',encoding='utf8')
 print(f"{len(results)} synthetic lifecycle scenarios passed.")

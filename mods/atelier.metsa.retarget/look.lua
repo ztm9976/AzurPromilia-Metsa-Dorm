@@ -1,5 +1,48 @@
--- Private renderer-only preview of an already worn outfit. No asset files, unit or clothing records.
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- 2026-12-21. Metsa 12.2.0 with Cabbird SpecialDormOutfit by Lazarites.
+-- Contact and patch corrections are limited to the independent display.
 local L={}
+local Contact,Patch,World,verifyWorld,Switches
+local options,display,lastReport
+if azml and azml.id=='atelier.metsa.retarget' then
+ Switches=require('switches')
+ Contact=require('contact')
+ Patch=require('patchmesh')
+ World=require('world')
+end
+function L.tickWorld(dt) if World then World.tick(dt) end end
+-- One set of choices across the world, character page and formation page.
+-- Keep the optional panel independent from the display and from the manager.
+function L.initCompare(ctx)
+ if not Switches then return end
+ options,display,lastReport=Switches.init(ctx),nil,nil
+end
+function L.pollCompare(ctx,dt)
+ if not Switches then return end
+ display=nil
+ options=Switches.poll(ctx,dt)
+end
+local function bits(c,p,i)
+ return (c and '1' or '0')..(p and '1' or '0')..(i and '1' or '0')
+end
+local function applied(s)
+ if not s then return '000' end
+ return bits(s.collisionActive,s.labPatched,s.inertiaActive)
+end
+function L.publishCompare(ctx,phase)
+ if not options or not ctx.write_state then return end
+ local s=display
+ local scene=not s and 'idle' or not s.page and 'world' or s.page.kind=='角色页' and 'character' or 'formation'
+ local key=options.switch_id or ''
+ if #key>64 or key:find('[^%w_%-]') then key='' end
+ local data=string.format('{"version":"12.2.0","scene":"%s","requested":"%s","applied":"%s","mesh":"%s","phase":"%s","switch_id":"%s"}',
+  scene,bits(options.collision,options.patch,options.inertia),applied(s),s and s.patchPhase or 'off',phase or 'ready',key)
+ if data~=lastReport then
+  lastReport=data
+  local ok=pcall(ctx.write_state,'compare.json',data)
+  if not ok then pcall(ctx.log,'对照面板暂未收到回执，游戏内快捷键仍可用。') end
+ end
+end
 
 local EMPTY={}
 local INT={'System.Int32'}
@@ -21,19 +64,25 @@ local function current(g)
  local handle=ok and safe(g,em,'get_ControllingHeroEntity')
  local entity=safe(g,handle,'get_entity')
  local m=safe(g,entity,'get_model')
- if not m then
+ if not m and not World then
   local w=g.find('Lens.Gameplay.Modules.Azur','AzurWorld')
   local unit=safe(g,safe(g,w,'get_playerMgr'),'get_myPlayerUnit')
   m=safe(g,unit,'get_model')
  end
- requireThat(m,'无法读取当前操控模型，请进入大世界再检查。')
- local name=(safe(g,m,'get_name') or ''):gsub('%s*%(Clone%)%s*$','')
- requireThat(name==BASE,'当前操控模型未识别为米砂。请先切到米砂。')
- local root=requireThat(safe(g,m,'get_transform'),'米砂的模型节点尚未加载。')
+ local raw=safe(g,m,'get_name')
+ local name=(type(raw)=='string' and raw or ''):gsub('%s*%(Clone%)%s*$','')
+ local root=name==BASE and safe(g,m,'get_transform') or nil
  local go=safe(g,root,'get_gameObject')
- requireThat(safe(g,go,'get_activeInHierarchy')==true,'当前米砂模型未处于显示状态。')
+ local active=safe(g,go,'get_activeInHierarchy')==true
+ if World and (name~=BASE or not active) then
+  return World.resolve(g,entity,m,verifyWorld)
+ end
+ requireThat(m,'无法读取当前操控模型，请进入大世界再检查。')
+ requireThat(name==BASE,'当前操控模型未识别为米砂。请先切到米砂。')
+ requireThat(root,'米砂的模型节点尚未加载。')
+ requireThat(active,'当前米砂模型未处于显示状态。')
  local id=requireThat(safe(g,go,'GetInstanceID'),'未能核对米砂模型实例。')
- return root,name,id
+ return root,name,id,'主控原皮'
 end
 -- Only a previously rendered, active room character. No creation, asset loading or model writes.
 local function room(g)
@@ -131,6 +180,20 @@ local function original(g,m,preparing)
  if not preparing then requireThat(shown>=1,'请让原皮米砂出现在镜头里。') end
  return shown
 end
+-- A wrapper is admissible only when its world avatar owns all three known
+-- Metsa parts and the exact 3+2+3 enabled meshes. Recheck after each yield.
+verifyWorld=function(g,tr,av)
+ local resolved=component(g,tr)
+ if safe(g,resolved,'GetInstanceID')~=safe(g,av,'GetInstanceID') then return false end
+ local map=parts(g,av)
+ original(g,map,true)
+ for _,slot in ipairs(slots) do
+  for _,r in ipairs(renderers(g,map[slot.base])) do
+   if safe(g,safe(g,r,'get_gameObject'),'get_layer')==13 then return false end
+  end
+ end
+ return true
+end
 local function fingerprint(g,root,id,avatar,map)
  local key={id,g.invoke(root,'GetInstanceID',EMPTY),g.invoke(avatar,'GetInstanceID',EMPTY)}
  for _,s in ipairs(slots) do
@@ -181,6 +244,7 @@ local function activeSession(ctx)
 end
 L.activeSession=activeSession
 function L.arm(ctx)
+ if World then World.reset() end
  autoToken,roomOnly=nil,false
  if L.saved(ctx) then autoToken={} end
  return autoToken
@@ -573,6 +637,8 @@ local function prepareCloth(ctx,S,b)
  ctx.log(string.format('膝圈局部余量 · 前 %.4f 后 %.4f 两侧 %.4f/%.4f，腰 %.4f，100 度投影间距下界 %.5f。',clearance.Front,clearance.Back,clearance.Side,clearance.Down,rootShift,minPitch))
  ctx.log(string.format('袜子控制点 %d，跟小腿 %d，膝盖过渡 %d，跟大腿 %d，裙摆分区 %d。',count,full,mixed,count-full-mixed,panels))
 end
+-- This entire function is the 2026-12-20 rig, including knee and ankle
+-- transitions and all six skirt panels. Optional effects run after it.
 local function driveCloth(g,S)
  local c=S.cloth
  local m=c.math
@@ -677,7 +743,14 @@ local function drive(g,S)
    call(link.dst.t,'set_rotation',Q,r)
   end
  end
+ if S.contact then Contact.before(g,S) end
  driveCloth(g,S)
+ S.collisionActive,S.inertiaActive=false,false
+ if S.step=='跟随' and S.contact and S.options and (S.options.collision or S.options.inertia) then
+  if Contact.drive(g,S,S.contactDt) then
+   S.collisionActive,S.inertiaActive=S.options.collision,S.options.inertia
+  end
+ end
 end
 local function displayStatus(g,items)
  local present,vis,clothes=0,0,0
@@ -691,6 +764,10 @@ local function displayStatus(g,items)
  return present,vis,clothes
 end
 local function note(S,v)
+ if Contact then
+  local mesh=S.patchPhase=='building' and '准备中' or S.patchPhase=='failed' and '未通过' or S.labPatched and '开' or '关'
+  return string.format('基础跟随 · 裙摆碰撞%s · 补面%s · 惯性%s · 可见 %d/10。F8 还原。',S.collisionActive and '开' or '关',mesh,S.inertiaActive and '开' or '关',v)
+ end
  return string.format('独立骨架 12 · %s同步 %d 个关节，睡衣可见 %d/10。按 F8 还原。',roomOnly and '本次跟随，' or autoToken and '自动跟随，' or '',#S.links,v)
 end
 local function initDisplay(ctx,S)
@@ -1149,6 +1226,9 @@ local function wake(ctx,S)
   if p.id~=S.views[i].id or p.mesh~=S.views[i].mesh or not safe(g,p.r,'get_enabled') then return false end
  end
  S.parked=nil
+ if S.contact then Contact.reset(S) end
+ S.patchPhase,S.optionRevision=nil,nil
+ S.contactDt=nil
  return true
 end
 -- The temporary mask is owned independently of the parked display. It must
@@ -1251,6 +1331,7 @@ local function hideProbe(g,S,off)
  return true
 end
 function L.pauseProbe(ctx,S)
+ if Patch then Patch.sync(ctx,S,false,false) end
  if not hideProbe(ctx.game,S,true) then return false end
  S.probeWait,S.probeFrames=0,0
  return true
@@ -1423,6 +1504,17 @@ local function start(ctx,S)
  prepareCloth(ctx,S,destination)
  S.step='确认临时内层'
  fitInside(ctx,S,target,destination)
+ if Contact then
+  S.step='衣料测试'
+  wait(ctx,S)
+  local details
+  -- Bind references must be sampled in rest pose. This only reads the
+  -- independent skeleton. No patch vertices or GPU data are requested.
+  S.options=options
+  S.contact,details=Contact.prepare(ctx,S,destination,target)
+  ctx.log('米砂对照 · '..(S.contact and '动作参考就绪 ' or '仅基础跟随 ')..tostring(details or ''))
+  S.patchPhase,S.optionRevision,S.labPatched=nil,nil,false
+ end
  local position=0
  local regions={}
  for _,v in ipairs(mapping.pairs) do
@@ -1471,28 +1563,38 @@ function L.ticket(ctx,S)
    sourceUsed=math.max(S.sourceUsed or 0,S.baselineUsed or 0)}
  end
 end
-function L.canResume(ctx,t)
+local function lookupNote(ctx,t,msg)
+ if not World or not msg or t.lastLookup==msg or (t.lookupCount or 0)>=24 then return end
+ t.lastLookup,t.lookupCount=msg,(t.lookupCount or 0)+1
+ pcall(ctx.log,'米砂大世界 · '..msg)
+end
+function L.canResume(ctx,t,cover)
  if activeSession(ctx)~=t.session then return 'different' end
  local g=ctx.game
  local id=world(g)
  if not id or id==0 then return false end
  if id~=t.world then return 'different' end
- return pcall(function()
-  local rt,_,model=current(g)
+ local reason
+ local ok,key,reduced,shown=pcall(function()
+  local rt,_,model,route=current(g)
   local av=component(g,rt)
   local map=parts(g,av)
   local visible=original(g,map,true)>0
-  if t.fromMenu and not visible then return nil end
+  if t.fromMenu and not visible then reason='原皮尚不可见。';return nil end
   local first=t.firstAuto and (not t.sourceSlots or t.sourceSlots<=0)
   if first and t.fromMenu then
    -- The parked world proxy is invisible. Layer numbers alone do not
    -- establish ownership; use the live hero and its actual render state.
    for _,p in ipairs(collect(g,map,false)) do
     if safe(g,p.r,'get_forceRenderingOff')~=false or
-       not safe(g,p.r,'get_sharedMaterial') then return nil end
+       not safe(g,p.r,'get_sharedMaterial') then reason='原皮被隐藏或材质还未就绪。';return nil end
    end
   end
   local key=fingerprint(g,rt,model,av,map)
+  if World and route~='主控原皮' and not visible and
+     not (cover and cover.world==id and cover.identity==key and #cover.entries==8) then
+   reason='备用路径的米砂尚不可见。';return nil
+  end
   if not first and (not t.sourceSlots or t.sourceSlots<=0) then
    if t.fromMenu and visible then t.fromMenu=nil end
    return key,false,visible
@@ -1515,13 +1617,19 @@ function L.canResume(ctx,t)
    original(g,now,true)
    requireThat(id==world(g) and t.session==activeSession(ctx) and
      fingerprint(g,live,actor,componentNow,now)==key,'骨槽统计中模型已更换。')
-   if first and total<200 then return nil end
+   if first and total<200 then reason='原皮骨槽不足 200。';return nil end
+   lookupNote(ctx,t,string.format('通过%s识别，原皮 8/8，骨槽 %d。',route or '主控',total))
    t.checked,t.reduced=key,not first and total<t.sourceSlots
    if t.reduced then pcall(ctx.log,string.format('当前原皮骨槽 %d，上次 %d。',total,t.sourceSlots)) end
   end
   if t.fromMenu and visible then t.fromMenu=nil end
   return key,t.reduced,visible
  end)
+ if not ok and type(key)=='string' and key~='等待本机角色重新核对。' then
+  reason=(#key<180 and not key:find('[\r\n]') and not key:find('%.lua:')) and key or '原皮核对接口暂不可用。'
+ end
+ lookupNote(ctx,t,reason)
+ return ok,key,reduced,shown
 end
 -- Aggregate only; neither world coordinates nor animation data leave the display.
 local function watch(ctx,S,dt)
@@ -1563,6 +1671,7 @@ local function watch(ctx,S,dt)
  end
 end
 function L.check(ctx,S,dt)
+ S.contactDt=dt
  local g=ctx.game
  if not same(g,S) then return false,'米砂已离开当前镜头。',true end
  if alive(g,S.anchor)==false or alive(g,S.object)==false then
@@ -1574,6 +1683,7 @@ function L.check(ctx,S,dt)
   local ok=pcall(watch,ctx,S,dt)
   if not ok then S.noWatch=true;pcall(ctx.log,'已跳过不可用的移动统计。') end
  end
+ local wasContact=S.contact~=nil
  local ok,err=pcall(drive,g,S)
  if not ok then
   if (S.outOfSync or 0)>=5 or alive(g,S.anchor)==false or alive(g,S.object)==false or not same(g,S) then
@@ -1586,6 +1696,27 @@ function L.check(ctx,S,dt)
   return false,'跟随中断，已停止试穿并尝试还原。'
  end
  S.ticks=S.ticks+1
+ if wasContact and not S.contact then S.labUpdate=true end
+ if options then
+  display=S
+  local was=S.patchPhase
+  local visible,state,info=Patch.sync(ctx,S,options.patch,true)
+  S.labPatched,S.patchPhase=visible,state
+  if was~=state or S.optionRevision~=options.revision or S.labUpdate then
+   S.optionRevision,S.labUpdate=options.revision,true
+   local signature=bits(options.collision,options.patch,options.inertia)..'/'..applied(S)..'/'..state
+   if S.lastCompare~=signature or S.ticks==1 then
+    S.lastCompare=signature
+    pcall(ctx.log,string.format('米砂对照 · %s · 碰撞/补面/惯性 请求%s 生效%s 补面 %s %s',
+     S.page and S.page.kind or '大世界',bits(options.collision,options.patch,options.inertia),applied(S),state,info or ''))
+   end
+  end
+ end
+ if S.contact and (S.collisionActive or S.inertiaActive) and (S.ticks==24 or S.ticks==180 or S.ticks%600==0) then
+  local c=S.contact
+  pcall(ctx.log,string.format('衣料测试 · %s · 第 %d 帧，接触修正 %d，腰部补面 %s。惯性 %d 帧，当前 %.2f、峰值 %.2f 毫米，裙侧余量 %.2f 毫米。',S.page and S.page.kind or '大世界',
+   S.ticks,c.contacts or 0,S.labPatched and '已接入' or '未接入',c.inertiaFrames or 0,c.inertiaNowMm or 0,c.inertiaPeakMm or 0,c.clearanceMm or 0))
+ end
  S.elapsed=S.elapsed+(dt or .016)
  if S.watch and S.watch.recheck then
   S.watch.recheck=S.watch.recheck-1
@@ -1627,11 +1758,12 @@ function L.check(ctx,S,dt)
  if S.noClothes>=5 then return false,'衣物持续不可见，已停止并还原。' end
  if v<5 then S.missing=S.missing+1 else S.missing=0 end
  if S.missing>=6 then return false,'外观离开镜头，已恢复原皮。',true end
- if S.vis~=v then S.vis=v;return true,note(S,v) end
+ if S.vis~=v or S.labUpdate then S.vis,S.labUpdate=v,nil;return true,note(S,v) end
  return true
 end
 function L.clear(ctx,S,keep,replacing)
  local g=ctx.game
+ if display==S then display=nil end
  if not replacing and not L.uncover(ctx,S) then return false,'早期隐藏的原皮正在恢复。','pending' end
  if not restoreEntries(g,S.hidden) then return false,'有原皮部件尚未恢复。','pending' end
  local shared=keep and S.seen and S.seen==activeSession(ctx) and localAsset(g,S.handle)
@@ -1647,6 +1779,8 @@ function L.clear(ctx,S,keep,replacing)
     if safe(g,p.r,'GetInstanceID')~=p.id then return false end
     g.invoke(p.r,'set_forceRenderingOff',BOOL,true)
    end
+   if Patch then Patch.sync(ctx,S,false,false) end
+   if S.contact then Contact.reset(S) end
    return true
   end)
   if ok and off then
@@ -1655,6 +1789,10 @@ function L.clear(ctx,S,keep,replacing)
    pcall(ctx.log,'常驻待机，原皮已还原，独立显示已关闭。')
    return true,S
   end
+ end
+ if Patch then
+  local ok,why,status=Patch.clear(ctx,S)
+  if not ok then return false,why,status or 'pending' end
  end
  if S.anchor and alive(g,S.anchor)==nil then return false,'等待核实显示节点。','pending' end
  if S.anchor and alive(g,S.anchor) then

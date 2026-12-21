@@ -126,10 +126,10 @@ $state = "$local\state\$id"
 $directories = @("$local\mods",$module,"$local\config")
 foreach ($d in $directories) { Assert-PlainPath $d $true }
 $meta = (Read-PreferenceIni (Read-LocalText "$module\mod.ini" 16384) 'mod').Values
-if ($meta.id -cne $id -or $meta.api -cne 'azlua1' -or $meta.version -cne '0.1.0' -or $meta.entry -cne 'main.lua') {
+if ($meta.id -cne $id -or $meta.api -cne 'azlua1' -or $meta.version -cne '12.2.0' -or $meta.entry -cne 'main.lua') {
     throw '米砂模组身份不符。'
 }
-# Earlier builds also used version 0.1.0. Never execute the inspected files.
+# Never execute the inspected files.
 $main = Read-LocalText "$module\main.lua" 262144
 $look = Read-LocalText "$module\look.lua" 524288
 if (-not $main.Contains('L.automaticWorld') -or -not $main.Contains('resume_auto') -or

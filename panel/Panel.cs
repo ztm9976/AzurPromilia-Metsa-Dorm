@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,7 +10,6 @@ using System.Windows.Threading;
 
 namespace Atelier {
  internal sealed partial class MetsaPanel {
-  const string DefaultRoot=@"E:\AzurLuaModLoader";
   const string AutoNote="下次启动游戏或在管理器中重新勾选模组，都会自动恢复。";
   readonly Window ui;
   readonly MetsaSession session;
@@ -23,15 +21,6 @@ namespace Atelier {
   Button Btn(string name){return Get<Button>(name);}
   TextBlock Txt(string name){return Get<TextBlock>(name);}
   static Brush Color(string hex){var b=(Brush)new BrushConverter().ConvertFromString(hex);b.Freeze();return b;}
-  internal static string ResolveRoot(string[] args,string configured){
-   string path;
-   if(args.Length==0)path=String.IsNullOrWhiteSpace(configured)?DefaultRoot:configured;
-   else if(args.Length==2&&args[0]=="--root")path=args[1];
-   else throw new ArgumentException("请使用 --root 指定 AzurLua 管理器的本机绝对路径。");
-   if(String.IsNullOrWhiteSpace(path)||!Regex.IsMatch(path,@"\A[A-Za-z]:[\\/]"))
-    throw new ArgumentException("请使用包含盘符的本机绝对路径。");
-   return Path.GetFullPath(path);
-  }
   internal MetsaPanel(MetsaSession source){
    session=source;
    using(Stream stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Panel.xaml"))
@@ -128,7 +117,7 @@ namespace Atelier {
 #if !METSA_FIXTURE
   [STAThread] public static int Main(string[] args){
    try{
-    string root=ResolveRoot(args,Environment.GetEnvironmentVariable("AZURLUA_ROOT"));
+    string root=Release.ResolveRoot(args,Environment.GetEnvironmentVariable("AZURLUA_ROOT"));
     bool first;
     using(var mutex=new Mutex(true,@"Local\AP_MetsaDorm_01",out first)){
      if(!first){
