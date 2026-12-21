@@ -5,10 +5,6 @@ CHANGELOG.md
 LICENSE
 NOTICE.md
 README.md
-compare-panel/Build.ps1
-compare-panel/Compare.cs
-compare-panel/Compare.xaml
-docs/images/cloth.png
 docs/images/panel.png
 docs/使用指南.md
 docs/实机验证.md

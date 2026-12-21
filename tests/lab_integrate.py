@@ -26,7 +26,7 @@ __AZML_HOST={
  read=function(who,f) assert(who==id);loaded[f]=true;return assert(files[f])end,
  log=function(who,line) assert(who==id) end,
  write_state=function(who,k,line)
-  assert(who==id and k=='compare.json')
+  assert(who==id and k=='cloth.json')
   receipts[#receipts+1]=line
  end,
  config=function(who,k,default) assert(who==id);return k=='auto_outfit' and auto and 'metsa_107004_11a' or default end,
@@ -242,7 +242,7 @@ ctx.game=guarded""")
  end""")
     code=code.replace("ctx.write_state=function(k,v) saved[k]=v end", """
 ctx.write_state=function(k,v)
- if k=='compare.json' then receipts[#receipts+1]=v else saved[k]=v end
+ if k=='cloth.json' then receipts[#receipts+1]=v else saved[k]=v end
 end""")
     marker=" if loaderOff then\n  dormant(180)"
     assert code.count(marker)==1

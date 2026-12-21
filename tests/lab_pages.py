@@ -38,7 +38,7 @@ end
 local frame0=frame
 local key,report
 ctx.key_down=function(k)return k==key or k==0x11 end
-ctx.write_state=function(n,v) assert(n=='compare.json');report=v end
+ctx.write_state=function(n,v) assert(n=='cloth.json');report=v end
 L.initCompare(ctx)
 L.pollCompare(ctx,.1)
 """)

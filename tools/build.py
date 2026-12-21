@@ -101,7 +101,6 @@ def build(lua_only):
              "skirt_frames": contact["frames"], "extra_stocking_calls": contact["stocking_bridge_calls"],
              "patch_cases": mesh["cases"], "clothing_combinations": 8}
     ps("panel/Build.ps1")
-    ps("compare-panel/Build.ps1")
     panel = ROOT / "panel/artifacts"
     verification = report("panel/artifacts/verification.json")
     require(verification.get("scope") == "synthetic-only" and verification.get("passed", 0) >= 255,
@@ -109,13 +108,12 @@ def build(lua_only):
     tests["panel"] = verification["passed"]
     files = {f"mods/{archives[0].name}": archives[0].read_bytes()}
     files["米砂·胧夜弥纱.exe"] = (panel / "米砂·胧夜弥纱.exe").read_bytes()
-    files["米砂衣料对照.exe"] = (ROOT / "dist/米砂衣料对照.exe").read_bytes()
     files["LICENSE-AzurLua.txt"] = (ROOT / "panel/LICENSE-AzurLua.txt").read_bytes()
     for name in ("tools/Save-MetsaPreference.ps1", "docs/使用指南.md", "docs/实机验证.md",
                  "CHANGELOG.md", *NOTICES):
         files[name] = (ROOT / name).read_bytes()
     files["使用说明.txt"] = ("米砂·胧夜弥纱 v12.2.0\r\n请先阅读 docs/使用指南.md。只向管理器导入 mods 里的 ZIP。"
-                        "\r\n默认开启裙摆碰撞和惯性，腰部补面关闭。换装面板和衣料面板都可选用。"
+                        "\r\n默认开启裙摆碰撞和惯性，腰部补面关闭。换装面板可选用，支持 F7 和 F8 快捷键。"
                         "\r\n源码与许可请参阅 NOTICE.md 和 LICENSE。"
                         "\r\n本包没有游戏、加载器或个人配置。\r\n").encode("utf-8-sig")
     checks = {"version": VERSION, "module": "atelier.metsa.retarget", "scope": "Offline fixtures only",

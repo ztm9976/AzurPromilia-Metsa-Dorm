@@ -12,7 +12,7 @@ if azml and azml.id=='atelier.metsa.retarget' then
 end
 function L.tickWorld(dt) if World then World.tick(dt) end end
 -- One set of choices across the world, character page and formation page.
--- Keep the optional panel independent from the display and from the manager.
+-- Record only the current scene and clothing state for local diagnostics.
 function L.initCompare(ctx)
  if not Switches then return end
  options,display,lastReport=Switches.init(ctx),nil,nil
@@ -39,8 +39,8 @@ function L.publishCompare(ctx,phase)
   scene,bits(options.collision,options.patch,options.inertia),applied(s),s and s.patchPhase or 'off',phase or 'ready',key)
  if data~=lastReport then
   lastReport=data
-  local ok=pcall(ctx.write_state,'compare.json',data)
-  if not ok then pcall(ctx.log,'对照面板暂未收到回执，游戏内快捷键仍可用。') end
+  local ok=pcall(ctx.write_state,'cloth.json',data)
+  if not ok then pcall(ctx.log,'衣料状态记录失败，游戏内快捷键仍可用。') end
  end
 end
 

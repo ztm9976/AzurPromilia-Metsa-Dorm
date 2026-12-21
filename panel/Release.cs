@@ -12,9 +12,9 @@ using System.Text.RegularExpressions;
 namespace Atelier {
  internal static class Release {
   internal const string Id="atelier.metsa.retarget",Version="12.2.0";
-  // Both panels update the same [options] section. Do not lose a pending
+  // Protect the [options] section. Do not lose a pending
   // wardrobe command or a new cloth preset during concurrent writes.
-#if METSA_FIXTURE || COMPARE_TEST
+#if METSA_FIXTURE
   internal static readonly string SendMutex=@"Local\AP_MetsaFixture_"+Guid.NewGuid().ToString("N");
 #else
   internal const string SendMutex=@"Local\AP_WardrobePanel_MetsaRetarget_Send01";
