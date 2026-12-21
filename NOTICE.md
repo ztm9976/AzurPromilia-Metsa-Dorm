@@ -21,7 +21,7 @@ Copyright (C) 2026 Lazarites。[Cabbird v1.6.1 的 SpecialDormOutfit 1.2.1](http
 - `world.lua` 参考 `plugin.cpp` 和 `display_retarget.hpp`，结合本机角色组件、对象引用和原皮网格识别米砂。
 - `contact.lua` 将 `display_retarget.hpp` 和 `skirt_motion.hpp` 中的接触与惯性处理改写为独立骨架上的位置修正。碰撞只作用于六个裙根和五个裙摆末端，袜子保留基础跟随。
 - `patchmesh.lua` 和 `gpu_read.lua` 参考 `outfit_profiles.hpp`、`mesh_partitions.hpp` 和 `readable_mesh.hpp`，使用托管数组和图形缓冲接口，按需分帧构建腰部补面。补面默认关闭。
-- 生成器从 `misha-garment-motion.cbor` 和 `misha-mesh-partitions.cbor` 选取裙摆与补面规则。`misha-skin-tone.cbor` 用于离线交叉验证。三个开关可分别通过游戏内热键调整。
+- 生成器从 `misha-garment-motion.cbor` 和 `misha-mesh-partitions.cbor` 选取裙摆与补面规则。`misha-skin-tone.cbor` 用于离线交叉验证。裙摆碰撞和惯性常开，仅腰部补面可临时切换。
 
 上游宿舍造型发现功能源自 Sakuya 的 [DormOutfit](https://github.com/CabbirdAP/Cabbird/tree/3ec8d6183a151bec275d3daf6bace87d703713b1/plugins/DormOutfit)。1pineappleduck 在 [PR #255](https://github.com/CabbirdAP/Cabbird/pull/255) 中贡献了动态发现和持有状态同步。本模组沿用米砂原有的穿戴确认流程。
 

@@ -101,7 +101,7 @@ HOST = r"""
  end
  activate()
  allFlags(base,true,'after cover')
- check(loadCount==1 and tickCount>0 and showCount>0,'lab features lost')
+ check(loadCount==0 and tickCount>0 and showCount==0,'expected skirt motion without waist patch')
  check(table.concat(log,'/'):find('原皮 8/8',1,true),'missing role receipt')
  cancel()
  return
@@ -120,7 +120,7 @@ def run():
             result=execute_case(code,'route_'+case)
             if result['active']:
                 assert result['simulationTicks']>0 and result['baselineTicks']>0
-                assert result['builds']==result['cleans']==1
+                assert result['builds']==result['cleans']==result['patchAttempts']==0
             else:
                 assert result['simulationTicks']==result['patchAttempts']==0
             reports[case]=result

@@ -99,7 +99,7 @@ def build(lua_only):
     ps("tests/Preference.ps1")
     tests = {"metsa": summary, "metsa_auto": auto["passed"], "preference_fixture": "passed",
              "skirt_frames": contact["frames"], "extra_stocking_calls": contact["stocking_bridge_calls"],
-             "patch_cases": mesh["cases"], "clothing_combinations": 8}
+             "patch_cases": mesh["cases"], "skirt_collision": "always-on", "skirt_inertia": "always-on"}
     ps("panel/Build.ps1")
     panel = ROOT / "panel/artifacts"
     verification = report("panel/artifacts/verification.json")
@@ -113,7 +113,7 @@ def build(lua_only):
                  "CHANGELOG.md", *NOTICES):
         files[name] = (ROOT / name).read_bytes()
     files["使用说明.txt"] = ("米砂·胧夜弥纱 v12.2.0\r\n请先阅读 docs/使用指南.md。只向管理器导入 mods 里的 ZIP。"
-                        "\r\n默认开启裙摆碰撞和惯性，腰部补面关闭。换装面板可选用，支持 F7 和 F8 快捷键。"
+                        "\r\n裙摆碰撞和惯性常开，腰部补面关闭。换装面板可选用，支持 F7 和 F8 快捷键。"
                         "\r\n源码与许可请参阅 NOTICE.md 和 LICENSE。"
                         "\r\n本包没有游戏、加载器或个人配置。\r\n").encode("utf-8-sig")
     checks = {"version": VERSION, "module": "atelier.metsa.retarget", "scope": "Offline fixtures only",

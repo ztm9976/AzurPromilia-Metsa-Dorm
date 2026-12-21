@@ -1,4 +1,4 @@
-"""Metsa lab. Simulated loader and lifecycle, no game access. AGPL-3.0-only."""
+"""Metsa release. Simulated loader and lifecycle, no game access. AGPL-3.0-only."""
 from pathlib import Path
 import sys, json
 from lupa.lua54 import LuaRuntime
@@ -52,9 +52,18 @@ assert(statuses[#statuses]=='disabled',table.concat(statuses,','))
     assert receipt['phase']=='waiting_world'
 
 
-# The same world actor stays active throughout the Gray-code traversal. The
-# fixture records a real write by the original six-panel driver every frame.
+# A single world actor keeps its skirt simulation through every hotkey and
+# stale lab INI update. Only Ctrl+F10 may temporarily change the waist mesh.
 CYCLE = r"""
+ if scenario=='compare_badmesh' then
+  activate()
+  check(badPose==1 and badMesh==0,'unexpected startup mesh access')
+  extraKeys={[0x11]=true,[0x79]=true}
+  frames(3)
+  extraKeys={}
+  frames(12);expect('active')
+  cancel();return
+ end
  if scenario=='compare_cycle' or scenario=='compare_default' then
   activate()
   local firstView,firstPivot,firstAsset=view,pivot,asset
@@ -66,8 +75,7 @@ CYCLE = r"""
    local c=liveOwner.contact
    check(c and c.hem.t.owner=='view','lost independent display')
    check(c.cuff.t.get_localPosition==c.rest,'skirt correction reached stocking')
-   local moved=value:sub(1,1)=='1' or value:sub(3)=='1'
-   check((c.hem.t.get_localPosition==c.correction)==moved,'stale simulated correction')
+   check(c.hem.t.get_localPosition==c.correction,'skirt correction missing')
    check((liveOwner.patchmesh~=nil and liveOwner.patchmesh.shown)==(value:sub(2,2)=='1'),
     'incorrect patch visibility')
    local raw=receipts[#receipts] or ''
@@ -76,10 +84,10 @@ CYCLE = r"""
    samples[#samples+1]=raw
   end
   local function advance(n)
-   local prior,clothes=writes,baselineFrames
+   local prior,clothes,motion=writes,baselineFrames,tickCount
    frames(n)
-   check(writes-prior==n*(#liveOwner.links+1) and baselineFrames-clothes==n,
-         'baseline skeleton or cloth driver paused')
+   check(writes-prior==n*(#liveOwner.links+1) and baselineFrames-clothes==n and tickCount-motion==n,
+         'baseline skeleton, cloth or skirt driver paused')
   end
   local function press(v,value)
    extraKeys={[0x11]=true,[v]=true}
@@ -89,35 +97,22 @@ CYCLE = r"""
    at(value)
   end
   advance(24)
-  if scenario=='compare_default' then
-   at('101')
-   check(tickCount>0 and buildStarts==0 and loadCount==0 and not modules.patchmesh_data and
-         not modules.gpu_read,'default should drive skirt alone')
-   cancel();return
-  end
-  at('000')
-  check(tickCount==0 and buildStarts==0 and loadCount==0 and not modules.patchmesh_data and
-        not modules.gpu_read,'default activated optional geometry or motion')
-  press(0x78,'100')
-  press(0x79,'110')
-  press(0x78,'010')
-  press(0x7A,'011')
-  press(0x78,'111')
+  at('101')
+  check(tickCount>0 and buildStarts==0 and loadCount==0 and not modules.patchmesh_data and
+        not modules.gpu_read,'default should drive skirt alone')
+  if scenario=='compare_default' then cancel();return end
+  for _,v in ipairs({0x78,0x7A,0x7B}) do press(v,'101') end
+  cfg.collision,cfg.patch,cfg.inertia,cfg.switch_id='0','1','0','old_lab_1'
+  advance(24);at('101')
+  check(buildStarts==0,'old keys or lab profile started the waist mesh')
+  press(0x79,'111')
+  for _,v in ipairs({0x78,0x7A,0x7B}) do press(v,'111') end
+  cfg.collision,cfg.patch,cfg.inertia,cfg.switch_id='0','0','0','old_lab_2'
+  advance(24);at('111')
   press(0x79,'101')
-  press(0x78,'001')
-  press(0x7B,'000')
-  local count=tickCount
-  advance(12)
-  check(count==tickCount and loadCount==1,'optional effects ran after reset')
-  cfg.collision,cfg.patch,cfg.inertia,cfg.switch_id='1','1','1','cycle_1'
-  advance(16);at('111')
-  press(0x7B,'000')
-  cfg.switch_id='cycle_2'
-  advance(16);at('111')
+  press(0x79,'111')
   check(loadCount==1 and buildStarts==1,'re-enabling rebuilt a reusable patch')
-  extraKeys={[0x11]=true,[0x7B]=true}
   cancel()
-  extraKeys={}
   check(cleanCount==1 and disposed==1 and restores==8,'F8 left a resource active')
   return
  end
@@ -153,7 +148,8 @@ local liveOwner,baselineFrames,buildStarts,badPose,badMesh=nil,0,0,0,0
 local loadCount,cleanCount,showCount,tickCount=0,0,0,0
 local C,P=env.require('contact'),env.require('patchmesh')
 local origC,origP,origClear=C.prepare,P.sync,P.clear
-local liveContact=scenario=='no_keys'
+local liveContact=scenario=='no_keys' or scenario=='compare_badmesh'
+local legacyReads=0
 function C.prepare(ctx,s,b,target)
  liveOwner=s
  if liveContact then
@@ -174,7 +170,7 @@ function C.prepare(ctx,s,b,target)
 end
 function C.drive(g,s,dt)
  local c=s.contact
- assert(c and (s.options.collision or s.options.inertia))
+ assert(c and s.options.collision and s.options.inertia)
  assert(c.touched==0 and c.hem.t.get_localPosition~=c.correction,'previous correction not restored')
  assert(c.cuff.t.get_localPosition==c.rest,'stocking should retain original position')
  c.changes[1]={node=c.hem,backup=c.hem.t.get_localPosition}
@@ -226,11 +222,12 @@ local L=env.require('look')
     code=code.replace("ctx.game=guarded", """
 ctx.id=env.azml.id
 if scenario=='compare_cycle' then
- cfg.collision,cfg.patch,cfg.inertia='0','0','0'
-elseif not f7Case and scenario~='compare_default' then
- cfg.collision,cfg.patch,cfg.inertia='1','1','1'
+ cfg.collision,cfg.patch,cfg.inertia,cfg.switch_id='0','1','0','old_lab_start'
 end
 ctx.game=guarded""")
+    code=code.replace("ctx.setting=function(k,d)", """ctx.setting=function(k,d)
+ if k=='collision' or k=='inertia' or k=='patch' or k=='switch_id' then legacyReads=legacyReads+1 end
+ """)
     code=code.replace("guarded.invoke=function(o,m,...)", """guarded.invoke=function(o,m,...)
  if m=='set_localPosition' and o.owner=='view' and o.get_name=='LeftClothSkirtA01' then
   baselineFrames=baselineFrames+1
@@ -249,8 +246,12 @@ end""")
     code=code.replace(marker,CYCLE+marker)
     code=code.replace("return {ticks=frame,loads=wakeups", """
 assert(loadCount==cleanCount,'separate patch leaked')
+assert(legacyReads==0,'read an obsolete lab switch')
 if loadCount>0 then assert(showCount>0 and tickCount>0) end
-if liveContact then assert(badPose==1 and badMesh==1,'unsupported inputs not exercised or retried') end
+if liveContact then
+ assert(badPose==1 and badMesh==(scenario=='compare_badmesh' and 1 or 0),
+        'unsupported inputs not exercised or retried')
+end
 return {builds=loadCount,cleans=cleanCount,shows=showCount,simulationTicks=tickCount,
  baselineTicks=baselineFrames,patchAttempts=buildStarts,receipts=receipts,samples=samples,
  ticks=frame,loads=wakeups""")
@@ -266,11 +267,16 @@ def execute_case(code,name):
         assert set(row)=={'version','scene','requested','applied','mesh','phase','switch_id'}
         assert row['version']=='12.2.0'
         assert row['scene'] in ('idle','world')
+        assert row['switch_id']==''
+        assert row['requested'] in ('101','111')
+        assert row['applied'] in ('000','101','111')
+        if name not in ('compare_cycle','compare_badmesh'):
+            assert row['requested']=='101' and row['applied']!='111'
         for field in ('requested','applied'):
             assert len(row[field])==3 and set(row[field])<={'0','1'}
     result['receiptCount']=len(receipts)
     if name in ('compare_cycle','compare_default'):
-        values=['000','100','110','010','011','111','101','001','000','111','000','111']
+        values=['101']*5+['111']*5+['101','111']
         expected=values if name=='compare_cycle' else ['101']
         assert [x['requested'] for x in samples]==expected
         assert [x['applied'] for x in samples]==expected
@@ -280,15 +286,14 @@ def execute_case(code,name):
         last=receipts[-1]
         assert last['phase']=='ready' and last['scene']=='idle' and last['applied']=='000'
         if name=='compare_cycle':
-            assert [x['switch_id'] for x in samples[-3:]]==['cycle_1','cycle_1','cycle_2']
-            assert last['requested']=='111' and last['switch_id']=='cycle_2'
-            assert any(r['mesh']=='building' and r['requested']=='110' and
-                       r['applied']=='100' for r in receipts)
+            assert last['requested']=='111'
+            assert any(r['mesh']=='building' and r['requested']=='111' and
+                       r['applied']=='101' for r in receipts)
         else:
             assert result['patchAttempts']==0 and result['simulationTicks']>0
         result['samples']=samples
         result['afterF8']=last
-    if name=='no_keys':
+    if name=='compare_badmesh':
         assert any(row['requested']=='111' and row['applied']=='000' and
                    row['mesh']=='failed' and row['phase']=='active' for row in receipts)
     return result
@@ -298,14 +303,15 @@ def run():
     boot(True);boot(False)
     code=scenario_code()
     reports={}
-    for name in [*CASES,'compare_default','compare_cycle']:
+    for name in [*CASES,'compare_default','compare_cycle','compare_badmesh']:
         try:
             reports[name]=execute_case(code,name)
         except Exception as e:
             raise RuntimeError(name) from e
-    assert reports['reload']['builds']==2 and reports['no_pid']['builds']==1
+    assert all(reports[name]['builds']==reports[name]['patchAttempts']==0 for name in CASES)
+    assert reports['reload']['simulationTicks']>0 and reports['no_pid']['simulationTicks']>0
     assert reports['no_keys']['builds']==0 and reports['no_keys']['active']==1
-    print(f'PASS 2 loader starts, {len(CASES)} lifecycle scenarios, baseline and 8 live combinations with F8 restore.')
+    print(f'PASS 2 loader starts, {len(CASES)} lifecycle scenarios, persistent skirt motion, ignored lab settings, Ctrl+F10 and F8 restore.')
     return reports
 
 if __name__=='__main__':

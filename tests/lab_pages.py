@@ -1,7 +1,5 @@
-"""SPDX-License-Identifier: AGPL-3.0-only. Exercise the live switches on both page owners."""
+"""SPDX-License-Identifier: AGPL-3.0-only. Exercise the release controls on both page owners."""
 from lab_integrate import F, sources, vm
-from pathlib import Path
-import json
 
 def run():
     page=F/'Pages.py'
@@ -18,7 +16,7 @@ function C.prepare(ctx,s,b)
  return {helpers={},touched=0},'mock'
 end
 function C.drive(g,s,dt)
- assert(s==owner and (s.options.collision or s.options.inertia))
+ assert(s==owner and s.options.collision and s.options.inertia)
  contactN=contactN+1
  return true
 end
@@ -37,6 +35,14 @@ end
     lua=lua.replace("local frame0=frame",r"""
 local frame0=frame
 local key,report
+local legacy={collision='0',inertia='0',patch='1',switch_id='old_lab_start'}
+local legacyReads=0
+local originalSetting=ctx.setting
+ctx.setting=function(k,d)
+ if legacy[k] then legacyReads=legacyReads+1;return legacy[k] end
+ if originalSetting then return originalSetting(k,d) end
+ return d
+end
 ctx.key_down=function(k)return k==key or k==0x11 end
 ctx.write_state=function(n,v) assert(n=='cloth.json');report=v end
 L.initCompare(ctx)
@@ -46,6 +52,7 @@ L.pollCompare(ctx,.1)
  assert(constraint.item.get_sourceTransform==base.get_transform)
  local oldview=view
  local function choose(input,want)
+  local before=contactN
   for j=1,3 do
    key=j==1 and input or nil
    frame=frame+1
@@ -56,16 +63,21 @@ L.pollCompare(ctx,.1)
    assert(report:find('"scene":"'..(isteam and 'formation' or 'character')..'"',1,true),report)
    assert(report:find('"applied":"'..want..'"',1,true),report)
    assert(report:find('"requested":"'..want..'"',1,true),report)
+   assert(report:find('"switch_id":""',1,true),report)
+   assert(contactN==before+j and legacyReads==0)
    assert(view==oldview and acquired==1 and disposed==0 and hideCount==8)
   end
  end
  assert(contactN>0 and patchN==0)
- choose(nil,'101');choose(0x7b,'000')
- local beforePatch=contactN
- choose(0x79,'010');assert(contactN==beforePatch and patchN==1)
- choose(0x7b,'000');choose(0x7a,'001');choose(0x78,'101');choose(0x79,'111')
- choose(0x7a,'110');choose(0x79,'100');choose(0x7b,'000')
- assert(contactN>0 and patchN==1)
+ choose(nil,'101')
+ for _,v in ipairs({0x78,0x7A,0x7B}) do choose(v,'101') end
+ assert(patchN==0)
+ choose(0x79,'111')
+ legacy.patch,legacy.switch_id='0','old_lab_update'
+ for _,v in ipairs({0x78,0x7A,0x7B}) do choose(v,'111') end
+ choose(nil,'111')
+ choose(0x79,'101')
+ assert(patchN==1 and legacyReads==0)
 """)
     lua=lua.replace('assert(acquired==disposed)','assert(acquired==disposed and cleaned==1)')
     for mode in ('role','team'):
